@@ -483,6 +483,16 @@ static void mqtt5_event_handler(void *handler_args, esp_event_base_t base, int32
         ESP_LOGI(TAG, "MQTT_EVENT_DATA");
         ESP_LOGI(TAG, "TOPIC=%.*s", event->topic_len, event->topic);
         ESP_LOGI(TAG, "DATA=%.*s", event->data_len, event->data);
+        if (strstr(event->data, "led0_toggle")) {
+            printf("LED_0=%.*s\r\n", event->data_len, event->data);
+            led0_state = !led0_state;
+            gpio_set_level(LED_PIN0, led0_state);
+        }
+        if (strstr(event->data, "led1_toggle")) {
+            printf("LED_1=%.*s\r\n", event->data_len, event->data);
+            led1_state = !led1_state;
+            gpio_set_level(LED_PIN1, led1_state);
+        }
         break;
     case MQTT_EVENT_ERROR:
         ESP_LOGI(TAG, "MQTT_EVENT_ERROR");
