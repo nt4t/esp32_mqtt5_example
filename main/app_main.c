@@ -26,10 +26,14 @@ static const char *TAG = "mqtt5_example";
 #define NVS_WIFI_NAMESPACE "mqtt5_wifi"
 #define NVS_WIFI_KEY_SSID "ssid"
 #define NVS_WIFI_KEY_PASSWORD "password"
+#define NVS_BROKER_NAMESPACE "mqtt5_broker"
+#define NVS_BROKER_KEY_URL "url"
 #define LED_PIN0 GPIO_NUM_12
 #define LED_PIN1 GPIO_NUM_13
 static bool led0_state = false;
 static bool led1_state = false;
+static char s_broker_url[128] = CONFIG_BROKER_URL;
+static nvs_handle_t s_broker_nvs_handle;
 
 #if SOC_USB_SERIAL_JTAG_SUPPORTED
 #if !CONFIG_ESP_CONSOLE_SECONDARY_NONE
@@ -166,6 +170,113 @@ static esp_err_t wifi_nvs_has_credentials(void)
     return nvs_find_key(s_wifi_nvs_handle, NVS_WIFI_KEY_SSID, &type) == ESP_OK;
 }
 
+static esp_err_t broker_nvs_init(void)
+{
+    esp_err_t ret = nvs_open(NVS_BROKER_NAMESPACE, NVS_READWRITE, &s_broker_nvs_handle);
+    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_LOGW(TAG, "NVS namespace %s is corrupted, erasing...", NVS_BROKER_NAMESPACE);
+        nvs_erase_all(s_broker_nvs_handle);
+        nvs_commit(s_broker_nvs_handle);
+        ret = nvs_open(NVS_BROKER_NAMESPACE, NVS_READWRITE, &s_broker_nvs_handle);
+    }
+    return ret;
+}
+
+static esp_err_t broker_nvs_save_url(const char *url)
+{
+    esp_err_t ret = broker_nvs_init();
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    ret = nvs_set_str(s_broker_nvs_handle, NVS_BROKER_KEY_URL, url);
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    return nvs_commit(s_broker_nvs_handle);
+}
+
+static esp_err_t broker_nvs_get_url(char *url, size_t *url_len)
+{
+    esp_err_t ret = broker_nvs_init();
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    ret = nvs_get_str(s_broker_nvs_handle, NVS_BROKER_KEY_URL, url, url_len);
+    return ret;
+}
+
+static esp_err_t broker_nvs_clear_url(void)
+{
+    esp_err_t ret = broker_nvs_init();
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    nvs_erase_key(s_broker_nvs_handle, NVS_BROKER_KEY_URL);
+    return nvs_commit(s_broker_nvs_handle);
+}
+
+static esp_err_t broker_nvs_has_url(void)
+{
+    esp_err_t ret = broker_nvs_init();
+    if (ret != ESP_OK) {
+        return false;
+    }
+    nvs_type_t type;
+    return nvs_find_key(s_broker_nvs_handle, NVS_BROKER_KEY_URL, &type) == ESP_OK;
+}
+
+static int cmd_broker(int argc, char **argv)
+{
+    if (argc < 2) {
+        printf("Usage:\n");
+        printf("  broker set <url>  - Set MQTT broker URL\n");
+        printf("  broker show       - Show stored broker URL\n");
+        printf("  broker clear      - Clear stored broker URL\n");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (strcmp(argv[1], "set") == 0) {
+        if (argc < 3) {
+            printf("Usage: broker set <url>\n");
+            return ESP_ERR_INVALID_ARG;
+        }
+        const char *url = argv[2];
+        esp_err_t ret = broker_nvs_save_url(url);
+        if (ret != ESP_OK) {
+            printf("Failed to save broker URL\n");
+            return ret;
+        }
+        strncpy(s_broker_url, url, sizeof(s_broker_url));
+        printf("Broker URL saved: %s\n", url);
+        return ESP_OK;
+    } else if (strcmp(argv[1], "show") == 0) {
+        char url[128] = {0};
+        size_t url_len = sizeof(url);
+        esp_err_t ret = broker_nvs_get_url(url, &url_len);
+        if (ret != ESP_OK) {
+            printf("No broker URL stored\n");
+            return ret;
+        }
+        printf("Stored broker URL: %s\n", url);
+        return ESP_OK;
+    } else if (strcmp(argv[1], "clear") == 0) {
+        esp_err_t ret = broker_nvs_clear_url();
+        if (ret != ESP_OK) {
+            printf("Failed to clear broker URL\n");
+            return ret;
+        }
+        printf("Broker URL cleared\n");
+        return ESP_OK;
+    } else {
+        printf("Unknown broker subcommand: %s\n", argv[1]);
+        printf("Usage:\n");
+        printf("  broker set <url>  - Set MQTT broker URL\n");
+        printf("  broker show       - Show stored broker URL\n");
+        printf("  broker clear      - Clear stored broker URL\n");
+        return ESP_ERR_INVALID_ARG;
+    }
+}
+
 static int cmd_wifi(int argc, char **argv)
 {
     if (argc < 2) {
@@ -245,7 +356,6 @@ static esp_mqtt5_connection_property_config_t connect_property = {
 };
 
 static esp_mqtt_client_config_t mqtt5_cfg = {
-    .broker.address.uri = CONFIG_BROKER_URL,
     .session.protocol_ver = MQTT_PROTOCOL_V_5,
     .network.disable_auto_reconnect = true,
     .credentials.username = "123",
@@ -447,7 +557,19 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
 
-     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    if (broker_nvs_has_url()) {
+        char url[128] = {0};
+        size_t url_len = sizeof(url);
+        if (broker_nvs_get_url(url, &url_len) == ESP_OK) {
+            strncpy(s_broker_url, url, sizeof(s_broker_url));
+            ESP_LOGI(TAG, "Loaded broker URL from NVS: %s", s_broker_url);
+        }
+    } else {
+        ESP_LOGI(TAG, "No broker URL stored, using default: %s", s_broker_url);
+    }
+    mqtt5_cfg.broker.address.uri = s_broker_url;
+
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     esp_err_t err = esp_wifi_init(&cfg);
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "WiFi init failed");
@@ -509,6 +631,13 @@ void app_main(void)
         .func = &cmd_wifi,
     };
     ESP_ERROR_CHECK(esp_console_cmd_register(&cmd_wifi_reg));
+    esp_console_cmd_t cmd_broker_reg = {
+        .command = "broker",
+        .help = "Broker URL management: broker <set|show|clear> [args]",
+        .hint = "<set|show|clear>",
+        .func = &cmd_broker,
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd_broker_reg));
     esp_console_cmd_t cmd_led0_reg = {
         .command = "led0",
         .help = "LED0 control: led0 <on|off|toggle>",
