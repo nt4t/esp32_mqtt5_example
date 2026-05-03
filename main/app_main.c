@@ -38,6 +38,8 @@ static bool led1_state = false;
 #endif
 
 static nvs_handle_t s_wifi_nvs_handle;
+static bool s_wifi_connected = false;
+static esp_mqtt_client_handle_t s_mqtt_client = NULL;
 
 static int cmd_led0(int argc, char **argv)
 {
@@ -238,6 +240,34 @@ static esp_mqtt5_user_property_item_t user_property_arr[] = {
 
 #define USE_PROPERTY_ARR_SIZE   sizeof(user_property_arr)/sizeof(esp_mqtt5_user_property_item_t)
 
+static esp_mqtt5_connection_property_config_t connect_property = {
+    .session_expiry_interval = 10,
+    .maximum_packet_size = 1024,
+    .receive_maximum = 65535,
+    .topic_alias_maximum = 2,
+    .request_resp_info = true,
+    .request_problem_info = true,
+    .will_delay_interval = 10,
+    .payload_format_indicator = true,
+    .message_expiry_interval = 10,
+    .response_topic = "/test/response",
+    .correlation_data = "123456",
+    .correlation_data_len = 6,
+};
+
+static esp_mqtt_client_config_t mqtt5_cfg = {
+    .broker.address.uri = CONFIG_BROKER_URL,
+    .session.protocol_ver = MQTT_PROTOCOL_V_5,
+    .network.disable_auto_reconnect = true,
+    .credentials.username = "123",
+    .credentials.authentication.password = "456",
+    .session.last_will.topic = "/topic/will",
+    .session.last_will.msg = "i will leave",
+    .session.last_will.msg_len = 12,
+    .session.last_will.qos = 1,
+    .session.last_will.retain = true,
+};
+
 static esp_mqtt5_publish_property_config_t publish_property = {
     .payload_format_indicator = 1,
     .message_expiry_interval = 1000,
@@ -273,6 +303,8 @@ static esp_mqtt5_disconnect_property_config_t disconnect_property = {
     .disconnect_reason = 0,
 };
 
+static void mqtt5_event_handler(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data);
+
 static void print_user_property(mqtt5_user_property_handle_t user_property)
 {
     if (user_property) {
@@ -292,9 +324,41 @@ static void print_user_property(mqtt5_user_property_handle_t user_property)
     }
 }
 
-/*
- * @brief Event handler registered to receive MQTT events
- *
+/**
+ * @brief WiFi event handler
+ */
+static void wifi_event_handler(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data)
+{
+    if (base == WIFI_EVENT && event_id == WIFI_EVENT_STA_CONNECTED) {
+        s_wifi_connected = true;
+        ESP_LOGI(TAG, "WiFi connected");
+        gpio_set_level(LED_PIN1, 1);
+        led1_state = true;
+        esp_mqtt_client_handle_t client = esp_mqtt_client_init(&mqtt5_cfg);
+        esp_mqtt5_client_set_user_property(&connect_property.user_property, user_property_arr, USE_PROPERTY_ARR_SIZE);
+        esp_mqtt5_client_set_user_property(&connect_property.will_user_property, user_property_arr, USE_PROPERTY_ARR_SIZE);
+        esp_mqtt5_client_set_connect_property(client, &connect_property);
+        esp_mqtt5_client_delete_user_property(connect_property.user_property);
+        esp_mqtt5_client_delete_user_property(connect_property.will_user_property);
+        esp_mqtt_client_register_event(client, ESP_EVENT_ANY_ID, mqtt5_event_handler, NULL);
+        esp_mqtt_client_start(client);
+        s_mqtt_client = client;
+        ESP_LOGI(TAG, "MQTT client started");
+    } else if (base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
+        s_wifi_connected = false;
+        ESP_LOGI(TAG, "WiFi disconnected");
+        gpio_set_level(LED_PIN1, 0);
+        led1_state = false;
+        if (s_mqtt_client) {
+            esp_mqtt_client_destroy(s_mqtt_client);
+            s_mqtt_client = NULL;
+        }
+        esp_wifi_connect();
+        ESP_LOGI(TAG, "Retrying WiFi connection...");
+    }
+}
+
+/**
  *  This function is called by the MQTT client event loop.
  *
  * @param handler_args user data registered to the event.
@@ -395,38 +459,10 @@ static void mqtt5_event_handler(void *handler_args, esp_event_base_t base, int32
 
 static void mqtt5_app_start(void)
 {
-    esp_mqtt5_connection_property_config_t connect_property = {
-        .session_expiry_interval = 10,
-        .maximum_packet_size = 1024,
-        .receive_maximum = 65535,
-        .topic_alias_maximum = 2,
-        .request_resp_info = true,
-        .request_problem_info = true,
-        .will_delay_interval = 10,
-        .payload_format_indicator = true,
-        .message_expiry_interval = 10,
-        .response_topic = "/test/response",
-        .correlation_data = "123456",
-        .correlation_data_len = 6,
-    };
-
-    esp_mqtt_client_config_t mqtt5_cfg = {
-        .broker.address.uri = CONFIG_BROKER_URL,
-        .session.protocol_ver = MQTT_PROTOCOL_V_5,
-        .network.disable_auto_reconnect = true,
-        .credentials.username = "123",
-        .credentials.authentication.password = "456",
-        .session.last_will.topic = "/topic/will",
-        .session.last_will.msg = "i will leave",
-        .session.last_will.msg_len = 12,
-        .session.last_will.qos = 1,
-        .session.last_will.retain = true,
-    };
-
 #if CONFIG_BROKER_URL_FROM_STDIN
     char line[128];
 
-    if (strcmp(mqtt5_cfg.uri, "FROM_STDIN") == 0) {
+    if (strcmp(mqtt5_cfg.broker.address.uri, "FROM_STDIN") == 0) {
         int count = 0;
         printf("Please enter url of mqtt broker\n");
         while (count < 128) {
@@ -447,23 +483,6 @@ static void mqtt5_app_start(void)
         abort();
     }
 #endif /* CONFIG_BROKER_URL_FROM_STDIN */
-
-    esp_mqtt_client_handle_t client = esp_mqtt_client_init(&mqtt5_cfg);
-
-    /* Set connection properties and user properties */
-    esp_mqtt5_client_set_user_property(&connect_property.user_property, user_property_arr, USE_PROPERTY_ARR_SIZE);
-    esp_mqtt5_client_set_user_property(&connect_property.will_user_property, user_property_arr, USE_PROPERTY_ARR_SIZE);
-    esp_mqtt5_client_set_connect_property(client, &connect_property);
-
-    /* If you call esp_mqtt5_client_set_user_property to set user properties, DO NOT forget to delete them.
-     * esp_mqtt5_client_set_connect_property will malloc buffer to store the user_property and you can delete it after
-     */
-    esp_mqtt5_client_delete_user_property(connect_property.user_property);
-    esp_mqtt5_client_delete_user_property(connect_property.will_user_property);
-
-    /* The last argument may be used to pass data to the event handler, in this example mqtt_event_handler */
-    esp_mqtt_client_register_event(client, ESP_EVENT_ANY_ID, mqtt5_event_handler, NULL);
-    esp_mqtt_client_start(client);
 }
 
 void app_main(void)
@@ -508,6 +527,8 @@ void app_main(void)
     esp_wifi_set_storage(WIFI_STORAGE_RAM);
     esp_wifi_set_mode(WIFI_MODE_STA);
     esp_wifi_start();
+
+    esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event_handler, NULL);
 
     if (wifi_nvs_has_credentials()) {
         char ssid[33] = {0};
@@ -582,7 +603,9 @@ void app_main(void)
         .pull_up_en = GPIO_PULLUP_DISABLE,
     };
     ESP_ERROR_CHECK(gpio_config(&io_conf1));
+    gpio_set_level(LED_PIN0, 0);
     gpio_set_level(LED_PIN1, 0);
+    mqtt5_app_start();
+    esp_wifi_connect();
     ESP_ERROR_CHECK(esp_console_start_repl(repl));
-//    mqtt5_app_start();
 }
