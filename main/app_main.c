@@ -15,8 +15,19 @@
 #include "protocol_examples_common.h"
 #include "esp_log.h"
 #include "mqtt_client.h"
+#include "esp_console.h"
+#include "sdkconfig.h"
+#include "cmd_system.h"
 
 static const char *TAG = "mqtt5_example";
+#define PROMPT_STR CONFIG_IDF_TARGET
+
+#if SOC_USB_SERIAL_JTAG_SUPPORTED
+#if !CONFIG_ESP_CONSOLE_SECONDARY_NONE
+#warning "A secondary serial console is not useful when using the console component. Please disable it in menuconfig."
+#endif
+#endif
+
 
 static void log_error_if_nonzero(const char *message, int error_code)
 {
@@ -263,6 +274,17 @@ static void mqtt5_app_start(void)
 
 void app_main(void)
 {
+    esp_console_repl_t *repl = NULL;
+    esp_console_repl_config_t repl_config = ESP_CONSOLE_REPL_CONFIG_DEFAULT();
+    /* Prompt to be printed before each line.
+     * This can be customized, made dynamic, etc.
+     */
+    repl_config.prompt = PROMPT_STR ">";
+    repl_config.max_cmdline_length = CONFIG_CONSOLE_MAX_COMMAND_LINE_LENGTH;
+
+    /* Register commands */
+    esp_console_register_help_command();
+    register_system_common();
 
     ESP_LOGI(TAG, "[APP] Startup..");
     ESP_LOGI(TAG, "[APP] Free memory: %" PRIu32 " bytes", esp_get_free_heap_size());
@@ -286,5 +308,16 @@ void app_main(void)
      */
     ESP_ERROR_CHECK(example_connect());
 
-    mqtt5_app_start();
+#if defined(CONFIG_ESP_CONSOLE_USB_CDC)
+    esp_console_dev_usb_cdc_config_t hw_config = ESP_CONSOLE_DEV_CDC_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_console_new_repl_usb_cdc(&hw_config, &repl_config, &repl));
+#endif
+
+#if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+    esp_console_dev_usb_serial_jtag_config_t hw_config = ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_console_new_repl_usb_serial_jtag(&hw_config, &repl_config, &repl));
+#endif
+
+    ESP_ERROR_CHECK(esp_console_start_repl(repl));
+//    mqtt5_app_start();
 }
