@@ -18,6 +18,7 @@
 #include "esp_log.h"
 #include "mqtt_client.h"
 #include "esp_console.h"
+#include "driver/gpio.h"
 #include "sdkconfig.h"
 
 static const char *TAG = "mqtt5_example";
@@ -25,6 +26,10 @@ static const char *TAG = "mqtt5_example";
 #define NVS_WIFI_NAMESPACE "mqtt5_wifi"
 #define NVS_WIFI_KEY_SSID "ssid"
 #define NVS_WIFI_KEY_PASSWORD "password"
+#define LED_PIN0 GPIO_NUM_12
+#define LED_PIN1 GPIO_NUM_13
+static bool led0_state = false;
+static bool led1_state = false;
 
 #if SOC_USB_SERIAL_JTAG_SUPPORTED
 #if !CONFIG_ESP_CONSOLE_SECONDARY_NONE
@@ -33,6 +38,58 @@ static const char *TAG = "mqtt5_example";
 #endif
 
 static nvs_handle_t s_wifi_nvs_handle;
+
+static int cmd_led0(int argc, char **argv)
+{
+    if (argc < 2) {
+        printf("Usage: led0 <on|off|toggle>\n");
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (strcmp(argv[1], "on") == 0) {
+        gpio_set_level(LED_PIN0, 1);
+        led0_state = true;
+        printf("LED0 on\n");
+    } else if (strcmp(argv[1], "off") == 0) {
+        gpio_set_level(LED_PIN0, 0);
+        led0_state = false;
+        printf("LED0 off\n");
+    } else if (strcmp(argv[1], "toggle") == 0) {
+        led0_state = !led0_state;
+        gpio_set_level(LED_PIN0, led0_state);
+        printf("LED0 %s\n", led0_state ? "on" : "off");
+    } else {
+        printf("Unknown led0 subcommand: %s\n", argv[1]);
+        printf("Usage: led0 <on|off|toggle>\n");
+        return ESP_ERR_INVALID_ARG;
+    }
+    return ESP_OK;
+}
+
+static int cmd_led1(int argc, char **argv)
+{
+    if (argc < 2) {
+        printf("Usage: led1 <on|off|toggle>\n");
+        return ESP_ERR_INVALID_ARG;
+    }
+    if (strcmp(argv[1], "on") == 0) {
+        gpio_set_level(LED_PIN1, 1);
+        led1_state = true;
+        printf("LED1 on\n");
+    } else if (strcmp(argv[1], "off") == 0) {
+        gpio_set_level(LED_PIN1, 0);
+        led1_state = false;
+        printf("LED1 off\n");
+    } else if (strcmp(argv[1], "toggle") == 0) {
+        led1_state = !led1_state;
+        gpio_set_level(LED_PIN1, led1_state);
+        printf("LED1 %s\n", led1_state ? "on" : "off");
+    } else {
+        printf("Unknown led1 subcommand: %s\n", argv[1]);
+        printf("Usage: led1 <on|off|toggle>\n");
+        return ESP_ERR_INVALID_ARG;
+    }
+    return ESP_OK;
+}
 
 static esp_err_t wifi_nvs_init(void)
 {
@@ -498,6 +555,34 @@ void app_main(void)
         .func = &cmd_wifi,
     };
     ESP_ERROR_CHECK(esp_console_cmd_register(&cmd_wifi_reg));
+    esp_console_cmd_t cmd_led0_reg = {
+        .command = "led0",
+        .help = "LED0 control: led0 <on|off|toggle>",
+        .hint = "<on|off|toggle>",
+        .func = &cmd_led0,
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd_led0_reg));
+    esp_console_cmd_t cmd_led1_reg = {
+        .command = "led1",
+        .help = "LED1 control: led1 <on|off|toggle>",
+        .hint = "<on|off|toggle>",
+        .func = &cmd_led1,
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd_led1_reg));
+    gpio_config_t io_conf0 = {
+        .pin_bit_mask = (1ULL << LED_PIN0),
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+    };
+    ESP_ERROR_CHECK(gpio_config(&io_conf0));
+    gpio_set_level(LED_PIN0, 0);
+    gpio_config_t io_conf1 = {
+        .pin_bit_mask = (1ULL << LED_PIN1),
+        .mode = GPIO_MODE_OUTPUT,
+        .pull_up_en = GPIO_PULLUP_DISABLE,
+    };
+    ESP_ERROR_CHECK(gpio_config(&io_conf1));
+    gpio_set_level(LED_PIN1, 0);
     ESP_ERROR_CHECK(esp_console_start_repl(repl));
 //    mqtt5_app_start();
 }
