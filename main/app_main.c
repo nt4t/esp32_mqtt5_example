@@ -12,15 +12,19 @@
 #include "nvs_flash.h"
 #include "esp_event.h"
 #include "esp_netif.h"
+#include "esp_wifi.h"
 #include "protocol_examples_common.h"
+#include "example_common_private.h"
 #include "esp_log.h"
 #include "mqtt_client.h"
 #include "esp_console.h"
 #include "sdkconfig.h"
-#include "cmd_system.h"
 
 static const char *TAG = "mqtt5_example";
 #define PROMPT_STR CONFIG_IDF_TARGET
+#define NVS_WIFI_NAMESPACE "mqtt5_wifi"
+#define NVS_WIFI_KEY_SSID "ssid"
+#define NVS_WIFI_KEY_PASSWORD "password"
 
 #if SOC_USB_SERIAL_JTAG_SUPPORTED
 #if !CONFIG_ESP_CONSOLE_SECONDARY_NONE
@@ -28,6 +32,139 @@ static const char *TAG = "mqtt5_example";
 #endif
 #endif
 
+static nvs_handle_t s_wifi_nvs_handle;
+
+static esp_err_t wifi_nvs_init(void)
+{
+    esp_err_t ret = nvs_open(NVS_WIFI_NAMESPACE, NVS_READWRITE, &s_wifi_nvs_handle);
+    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_LOGW(TAG, "NVS namespace %s is corrupted, erasing...", NVS_WIFI_NAMESPACE);
+        nvs_erase_all(s_wifi_nvs_handle);
+        nvs_commit(s_wifi_nvs_handle);
+        ret = nvs_open(NVS_WIFI_NAMESPACE, NVS_READWRITE, &s_wifi_nvs_handle);
+    }
+    return ret;
+}
+
+static esp_err_t wifi_nvs_save_credentials(const char *ssid, const char *password)
+{
+    esp_err_t ret = wifi_nvs_init();
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    ret = nvs_set_str(s_wifi_nvs_handle, NVS_WIFI_KEY_SSID, ssid);
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    if (password && strlen(password) > 0) {
+        ret = nvs_set_str(s_wifi_nvs_handle, NVS_WIFI_KEY_PASSWORD, password);
+    }
+    return nvs_commit(s_wifi_nvs_handle);
+}
+
+static esp_err_t wifi_nvs_get_credentials(char *ssid, uint8_t *password, size_t *password_len)
+{
+    esp_err_t ret = wifi_nvs_init();
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    size_t ssid_len = 32;
+    ret = nvs_get_str(s_wifi_nvs_handle, NVS_WIFI_KEY_SSID, ssid, &ssid_len);
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    if (password_len && password) {
+        size_t len = 64;
+        ret = nvs_get_str(s_wifi_nvs_handle, NVS_WIFI_KEY_PASSWORD, (char *)password, &len);
+        if (ret != ESP_OK) {
+            memset(password, 0, 64);
+            *password_len = 0;
+        } else {
+            *password_len = len;
+        }
+    }
+    return ret;
+}
+
+static esp_err_t wifi_nvs_clear_credentials(void)
+{
+    esp_err_t ret = wifi_nvs_init();
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    nvs_erase_key(s_wifi_nvs_handle, NVS_WIFI_KEY_SSID);
+    nvs_erase_key(s_wifi_nvs_handle, NVS_WIFI_KEY_PASSWORD);
+    return nvs_commit(s_wifi_nvs_handle);
+}
+
+static esp_err_t wifi_nvs_has_credentials(void)
+{
+    esp_err_t ret = wifi_nvs_init();
+    if (ret != ESP_OK) {
+        return false;
+    }
+    nvs_type_t type;
+    return nvs_find_key(s_wifi_nvs_handle, NVS_WIFI_KEY_SSID, &type) == ESP_OK;
+}
+
+static int cmd_wifi(int argc, char **argv)
+{
+    if (argc < 2) {
+        printf("Usage:\n");
+        printf("  wifi set <ssid> [password]  - Set WiFi credentials\n");
+        printf("  wifi show                   - Show stored WiFi credentials\n");
+        printf("  wifi clear                  - Clear stored WiFi credentials\n");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (strcmp(argv[1], "set") == 0) {
+        if (argc < 3) {
+            printf("Usage: wifi set <ssid> [password]\n");
+            return ESP_ERR_INVALID_ARG;
+        }
+        const char *ssid = argv[2];
+        const char *password = (argc > 3) ? argv[3] : "";
+        esp_err_t ret = wifi_nvs_save_credentials(ssid, password);
+        if (ret != ESP_OK) {
+            printf("Failed to save credentials\n");
+            return ret;
+        }
+        printf("WiFi credentials saved (ssid: %s)\n", ssid);
+        return ESP_OK;
+    } else if (strcmp(argv[1], "show") == 0) {
+        char ssid[33] = {0};
+        uint8_t password[64] = {0};
+        size_t password_len = 0;
+        esp_err_t ret = wifi_nvs_get_credentials(ssid, password, &password_len);
+        if (ret != ESP_OK) {
+            printf("No WiFi credentials stored\n");
+            return ret;
+        }
+        printf("Stored WiFi credentials:\n");
+        printf("  SSID: %s\n", ssid);
+        if (password_len > 0) {
+            printf("  Password: %.*s\n", password_len, password);
+        } else {
+            printf("  Password: (empty)\n");
+        }
+        return ESP_OK;
+    } else if (strcmp(argv[1], "clear") == 0) {
+        esp_err_t ret = wifi_nvs_clear_credentials();
+        if (ret != ESP_OK) {
+            printf("Failed to clear credentials\n");
+            return ret;
+        }
+        printf("WiFi credentials cleared\n");
+        return ESP_OK;
+    } else {
+        printf("Unknown wifi subcommand: %s\n", argv[1]);
+        printf("Usage:\n");
+        printf("  wifi set <ssid> [password]  - Set WiFi credentials\n");
+        printf("  wifi show                   - Show stored WiFi credentials\n");
+        printf("  wifi clear                  - Clear stored WiFi credentials\n");
+        return ESP_ERR_INVALID_ARG;
+    }
+}
 
 static void log_error_if_nonzero(const char *message, int error_code)
 {
@@ -284,7 +421,6 @@ void app_main(void)
 
     /* Register commands */
     esp_console_register_help_command();
-    register_system_common();
 
     ESP_LOGI(TAG, "[APP] Startup..");
     ESP_LOGI(TAG, "[APP] Free memory: %" PRIu32 " bytes", esp_get_free_heap_size());
@@ -302,11 +438,48 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
 
-    /* This helper function configures Wi-Fi or Ethernet, as selected in menuconfig.
-     * Read "Establishing Wi-Fi or Ethernet Connection" section in
-     * examples/protocols/README.md for more information about this function.
-     */
-    ESP_ERROR_CHECK(example_connect());
+     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    esp_err_t err = esp_wifi_init(&cfg);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "WiFi init failed");
+    }
+    esp_netif_inherent_config_t netif_config = ESP_NETIF_INHERENT_DEFAULT_WIFI_STA();
+    netif_config.if_desc = EXAMPLE_NETIF_DESC_STA;
+    netif_config.route_prio = 128;
+    esp_netif_t *sta_netif = esp_netif_create_wifi(WIFI_IF_STA, &netif_config);
+    esp_wifi_set_default_wifi_sta_handlers();
+    esp_wifi_set_storage(WIFI_STORAGE_RAM);
+    esp_wifi_set_mode(WIFI_MODE_STA);
+    esp_wifi_start();
+
+    if (wifi_nvs_has_credentials()) {
+        char ssid[33] = {0};
+        uint8_t password[64] = {0};
+        size_t password_len = 0;
+        if (wifi_nvs_get_credentials(ssid, password, &password_len) == ESP_OK) {
+            wifi_config_t wifi_cfg = {
+                .sta = {
+                    .ssid = {0},
+                    .password = {0},
+                    .scan_method = WIFI_ALL_CHANNEL_SCAN,
+                    .sort_method = WIFI_CONNECT_AP_BY_SIGNAL,
+                    .threshold.rssi = -127,
+                    .threshold.authmode = WIFI_AUTH_OPEN,
+                },
+            };
+            strncpy((char *)wifi_cfg.sta.ssid, ssid, sizeof(wifi_cfg.sta.ssid));
+            if (password_len > 0) {
+                strncpy((char *)wifi_cfg.sta.password, (char *)password, sizeof(wifi_cfg.sta.password));
+            }
+            ESP_LOGI(TAG, "Using stored WiFi credentials (ssid: %s)", ssid);
+            esp_wifi_set_config(WIFI_IF_STA, &wifi_cfg);
+            esp_wifi_connect();
+            vTaskDelay(pdMS_TO_TICKS(3000));
+            ESP_LOGI(TAG, "WiFi connect attempted (ssid: %s)", ssid);
+        }
+    } else {
+        ESP_LOGI(TAG, "No stored WiFi credentials");
+    }
 
 #if defined(CONFIG_ESP_CONSOLE_USB_CDC)
     esp_console_dev_usb_cdc_config_t hw_config = ESP_CONSOLE_DEV_CDC_CONFIG_DEFAULT();
@@ -318,6 +491,13 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_console_new_repl_usb_serial_jtag(&hw_config, &repl_config, &repl));
 #endif
 
+    esp_console_cmd_t cmd_wifi_reg = {
+        .command = "wifi",
+        .help = "WiFi credential management: wifi <set|show|clear> [args]",
+        .hint = "<set|show|clear>",
+        .func = &cmd_wifi,
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd_wifi_reg));
     ESP_ERROR_CHECK(esp_console_start_repl(repl));
 //    mqtt5_app_start();
 }
