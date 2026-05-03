@@ -1,0 +1,4 @@
+"-specs=C:/esp/v6.0.1/esp-idf/src/mqtt5/build/bootloader/specs/picolibc.specs"
+-march=rv32imc_zicsr_zifencei
+-mtune=esp-base
+-fno-rtti
