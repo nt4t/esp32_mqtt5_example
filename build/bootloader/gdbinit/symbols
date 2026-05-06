@@ -1,9 +1,0 @@
-
-
-# Load bootloader symbols
-set confirm off
-    # Bootloader elf was not found
-set confirm on
-
-# Load application symbols
-file C:/esp/v6.0.1/esp-idf/src/mqtt5/build/bootloader/bootloader.elf
