@@ -34,6 +34,7 @@ static bool led0_state = false;
 static bool led1_state = false;
 static char s_broker_url[128] = CONFIG_BROKER_URL;
 static nvs_handle_t s_broker_nvs_handle;
+static char s_ip_addr[64] = "0.0.0.0";
 
 #if SOC_USB_SERIAL_JTAG_SUPPORTED
 #if !CONFIG_ESP_CONSOLE_SECONDARY_NONE
@@ -411,9 +412,15 @@ static void print_user_property(mqtt5_user_property_handle_t user_property)
  */
 static void wifi_event_handler(void *handler_args, esp_event_base_t base, int32_t event_id, void *event_data)
 {
-    if (base == WIFI_EVENT && event_id == WIFI_EVENT_STA_CONNECTED) {
-        s_wifi_connected = true;
-        ESP_LOGI(TAG, "WiFi connected");
+    esp_netif_ip_info_t *ip = NULL;
+    if (base == IP_EVENT && event_id == IP_EVENT_STA_GOT_IP) {
+        ip = &((ip_event_got_ip_t *)event_data)->ip_info;
+        snprintf(s_ip_addr, sizeof(s_ip_addr), "%d.%d.%d.%d",
+            (uint8_t)((ip->ip.addr & 0xFF)),
+            (uint8_t)((ip->ip.addr >> 8) & 0xFF),
+            (uint8_t)((ip->ip.addr >> 16) & 0xFF),
+            (uint8_t)((ip->ip.addr >> 24) & 0xFF));
+        ESP_LOGI(TAG, "WiFi connected, IP: %s", s_ip_addr);
         gpio_set_level(LED_PIN1, 1);
         led1_state = true;
         vTaskDelay(pdMS_TO_TICKS(3000));
@@ -422,6 +429,9 @@ static void wifi_event_handler(void *handler_args, esp_event_base_t base, int32_
         esp_mqtt_client_start(client);
         s_mqtt_client = client;
         ESP_LOGI(TAG, "MQTT client started");
+    } else if (base == WIFI_EVENT && event_id == WIFI_EVENT_STA_CONNECTED) {
+        s_wifi_connected = true;
+        ESP_LOGI(TAG, "WiFi connected");
     } else if (base == WIFI_EVENT && event_id == WIFI_EVENT_STA_DISCONNECTED) {
         s_wifi_connected = false;
         ESP_LOGI(TAG, "WiFi disconnected");
@@ -567,6 +577,7 @@ void app_main(void)
     esp_wifi_start();
 
     esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event_handler, NULL);
+    esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, wifi_event_handler, NULL);
 
     if (wifi_nvs_has_credentials()) {
         char ssid[33] = {0};
