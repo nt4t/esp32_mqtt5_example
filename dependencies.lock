@@ -1,4 +1,10 @@
 dependencies:
+  cmd_system:
+    dependencies: []
+    source:
+      path: ..\..\examples\system\console\advanced\components\cmd_system
+      type: local
+    version: '*'
   espressif/ethernet_init:
     component_hash: b7303f1482091766b9b653ec8332775a9485f4df3c69141577de82847c4d2adf
     dependencies:
@@ -136,8 +142,9 @@ dependencies:
       type: local
     version: '*'
 direct_dependencies:
+- cmd_system
 - espressif/mqtt
 - protocol_examples_common
-manifest_hash: c57546f753ef33762e0e4bc8f87be69932f2351785e5ad7f5160f762952df573
+manifest_hash: 59d66615919cb3ab5558cf792b6e85616aa461dd2f953366768c7a602102769f
 target: esp32c3
 version: 3.0.0

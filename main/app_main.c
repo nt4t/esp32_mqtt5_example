@@ -357,7 +357,8 @@ static esp_mqtt5_connection_property_config_t connect_property = {
 
 static esp_mqtt_client_config_t mqtt5_cfg = {
     .session.protocol_ver = MQTT_PROTOCOL_V_5,
-    .network.disable_auto_reconnect = true,
+    .network.disable_auto_reconnect = false,
+    .network.reconnect_timeout_ms = 60000,
     .credentials.username = "123",
     .credentials.authentication.password = "456",
 };
@@ -510,34 +511,6 @@ static void mqtt5_event_handler(void *handler_args, esp_event_base_t base, int32
     }
 }
 
-static void mqtt5_app_start(void)
-{
-#if CONFIG_BROKER_URL_FROM_STDIN
-    char line[128];
-
-    if (strcmp(mqtt5_cfg.broker.address.uri, "FROM_STDIN") == 0) {
-        int count = 0;
-        printf("Please enter url of mqtt broker\n");
-        while (count < 128) {
-            int c = fgetc(stdin);
-            if (c == '\n') {
-                line[count] = '\0';
-                break;
-            } else if (c > 0 && c < 127) {
-                line[count] = c;
-                ++count;
-            }
-            vTaskDelay(10 / portTICK_PERIOD_MS);
-        }
-        mqtt5_cfg.broker.address.uri = line;
-        printf("Broker url: %s\n", line);
-    } else {
-        ESP_LOGE(TAG, "Configuration mismatch: wrong broker url");
-        abort();
-    }
-#endif /* CONFIG_BROKER_URL_FROM_STDIN */
-}
-
 void app_main(void)
 {
     esp_console_repl_t *repl = NULL;
@@ -624,10 +597,10 @@ void app_main(void)
         ESP_LOGI(TAG, "No stored WiFi credentials");
     }
 
-#if defined(CONFIG_ESP_CONSOLE_USB_CDC)
-    esp_console_dev_usb_cdc_config_t hw_config = ESP_CONSOLE_DEV_CDC_CONFIG_DEFAULT();
-    ESP_ERROR_CHECK(esp_console_new_repl_usb_cdc(&hw_config, &repl_config, &repl));
-#endif
+// #if defined(CONFIG_ESP_CONSOLE_USB_CDC)
+//     esp_console_dev_usb_cdc_config_t hw_config = ESP_CONSOLE_DEV_CDC_CONFIG_DEFAULT();
+//     ESP_ERROR_CHECK(esp_console_new_repl_usb_cdc(&hw_config, &repl_config, &repl));
+// #endif
 
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
     esp_console_dev_usb_serial_jtag_config_t hw_config = ESP_CONSOLE_DEV_USB_SERIAL_JTAG_CONFIG_DEFAULT();
@@ -675,9 +648,8 @@ void app_main(void)
         .pull_up_en = GPIO_PULLUP_DISABLE,
     };
     ESP_ERROR_CHECK(gpio_config(&io_conf1));
-    gpio_set_level(LED_PIN0, 0);
-    gpio_set_level(LED_PIN1, 0);
-    // mqtt5_app_start();
+    gpio_set_level(LED_PIN0, led0_state);
+    gpio_set_level(LED_PIN1, led1_state);
     esp_wifi_connect();
     ESP_ERROR_CHECK(esp_console_start_repl(repl));
 }
