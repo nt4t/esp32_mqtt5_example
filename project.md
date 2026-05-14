@@ -15,8 +15,8 @@ mqtt5/
 ├── README.md               # Documentation
 ├── sdkconfig               # Generated build config
 ├── sdkconfig.defaults      # Default config overrides
-├── main/
-│   ├── app_main.c          # Main application (290 lines)
+ ├── main/
+  │   ├── app_main.c          # Main application (785 lines)
 │   ├── CMakeLists.txt
 │   ├── Kconfig.projbuild   # Broker URL config
 │   └── idf_component.yml   # Dependencies
@@ -32,7 +32,11 @@ mqtt5/
 - Publish properties: payload format indicator, response topic, correlation data
 - Last will message with user properties
 - Full event loop: CONNECT, ERROR, SUBSCRIBED, UNSUBSCRIBED, PUBLISHED, DATA, DISCONNECTED
-- WiFi connectivity with configurable broker URL
+- Auto-reconnect every 60s on transport error
+- IP address retrieval via DHCP event
+- Publishes device IP address on MQTT connect
+- Console commands: `wifi`, `broker`, `subscribe`, `led0`, `led1`
+- NVS storage for WiFi credentials, broker URL, and subscribe topic
 
 ## Dependencies
 - `espressif/mqtt` (1.0.0)
@@ -45,7 +49,22 @@ mqtt5/
 - **WiFi SSID:** `..`
 - **WiFi Password:** `Fighter256256`
 - **MQTT Credentials:** username `123`, password `456`
+- **Subscribe Topic:** configurable via console (`subscribe set <topic>`)
 - **Protocol:** MQTT v5
+- **Reconnect:** 60s timeout on transport error
+
+## Console Commands
+- `wifi set <ssid> [password]` - Set WiFi credentials (stored in NVS)
+- `wifi show` - Show stored WiFi credentials
+- `wifi clear` - Clear stored WiFi credentials
+- `broker set <url>` - Set MQTT broker URL (stored in NVS)
+- `broker show` - Show stored broker URL
+- `broker clear` - Clear stored broker URL
+- `subscribe set <topic>` - Set MQTT subscribe topic (stored in NVS)
+- `subscribe show` - Show stored subscribe topic
+- `subscribe clear` - Clear stored subscribe topic
+- `led0 <on|off|toggle>` - Control LED0 (GPIO12)
+- `led1 <on|off|toggle>` - Control LED1 (GPIO13)
 
 ## Build & Flash
 ```bash

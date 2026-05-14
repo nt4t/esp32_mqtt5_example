@@ -28,6 +28,8 @@ static const char *TAG = "mqtt5_example";
 #define NVS_WIFI_KEY_PASSWORD "password"
 #define NVS_BROKER_NAMESPACE "mqtt5_broker"
 #define NVS_BROKER_KEY_URL "url"
+#define NVS_SUBSCRIBE_NAMESPACE "mqtt5_subscribe"
+#define NVS_SUBSCRIBE_KEY_TOPIC "topic"
 #define LED_PIN0 GPIO_NUM_12
 #define LED_PIN1 GPIO_NUM_13
 static bool led0_state = false;
@@ -35,6 +37,8 @@ static bool led1_state = false;
 static char s_broker_url[128] = CONFIG_BROKER_URL;
 static nvs_handle_t s_broker_nvs_handle;
 static char s_ip_addr[64] = "0.0.0.0";
+static char s_subscribe_topic[128] = "/topic/qos0";
+static nvs_handle_t s_subscribe_nvs_handle;
 
 #if SOC_USB_SERIAL_JTAG_SUPPORTED
 #if !CONFIG_ESP_CONSOLE_SECONDARY_NONE
@@ -226,6 +230,61 @@ static esp_err_t broker_nvs_has_url(void)
     return nvs_find_key(s_broker_nvs_handle, NVS_BROKER_KEY_URL, &type) == ESP_OK;
 }
 
+static esp_err_t subscribe_nvs_init(void)
+{
+    esp_err_t ret = nvs_open(NVS_SUBSCRIBE_NAMESPACE, NVS_READWRITE, &s_subscribe_nvs_handle);
+    if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_LOGW(TAG, "NVS namespace %s is corrupted, erasing...", NVS_SUBSCRIBE_NAMESPACE);
+        nvs_erase_all(s_subscribe_nvs_handle);
+        nvs_commit(s_subscribe_nvs_handle);
+        ret = nvs_open(NVS_SUBSCRIBE_NAMESPACE, NVS_READWRITE, &s_subscribe_nvs_handle);
+    }
+    return ret;
+}
+
+static esp_err_t subscribe_nvs_save_topic(const char *topic)
+{
+    esp_err_t ret = subscribe_nvs_init();
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    ret = nvs_set_str(s_subscribe_nvs_handle, NVS_SUBSCRIBE_KEY_TOPIC, topic);
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    return nvs_commit(s_subscribe_nvs_handle);
+}
+
+static esp_err_t subscribe_nvs_get_topic(char *topic, size_t *topic_len)
+{
+    esp_err_t ret = subscribe_nvs_init();
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    ret = nvs_get_str(s_subscribe_nvs_handle, NVS_SUBSCRIBE_KEY_TOPIC, topic, topic_len);
+    return ret;
+}
+
+static esp_err_t subscribe_nvs_clear_topic(void)
+{
+    esp_err_t ret = subscribe_nvs_init();
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    nvs_erase_key(s_subscribe_nvs_handle, NVS_SUBSCRIBE_KEY_TOPIC);
+    return nvs_commit(s_subscribe_nvs_handle);
+}
+
+static esp_err_t subscribe_nvs_has_topic(void)
+{
+    esp_err_t ret = subscribe_nvs_init();
+    if (ret != ESP_OK) {
+        return false;
+    }
+    nvs_type_t type;
+    return nvs_find_key(s_subscribe_nvs_handle, NVS_SUBSCRIBE_KEY_TOPIC, &type) == ESP_OK;
+}
+
 static int cmd_broker(int argc, char **argv)
 {
     if (argc < 2) {
@@ -333,6 +392,58 @@ static int cmd_wifi(int argc, char **argv)
         printf("  wifi set <ssid> [password]  - Set WiFi credentials\n");
         printf("  wifi show                   - Show stored WiFi credentials\n");
         printf("  wifi clear                  - Clear stored WiFi credentials\n");
+        return ESP_ERR_INVALID_ARG;
+    }
+}
+
+static int cmd_subscribe(int argc, char **argv)
+{
+    if (argc < 2) {
+        printf("Usage:\n");
+        printf("  subscribe set <topic>  - Set MQTT subscribe topic\n");
+        printf("  subscribe show         - Show stored subscribe topic\n");
+        printf("  subscribe clear        - Clear stored subscribe topic\n");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (strcmp(argv[1], "set") == 0) {
+        if (argc < 3) {
+            printf("Usage: subscribe set <topic>\n");
+            return ESP_ERR_INVALID_ARG;
+        }
+        const char *topic = argv[2];
+        esp_err_t ret = subscribe_nvs_save_topic(topic);
+        if (ret != ESP_OK) {
+            printf("Failed to save subscribe topic\n");
+            return ret;
+        }
+        strncpy(s_subscribe_topic, topic, sizeof(s_subscribe_topic));
+        printf("Subscribe topic saved: %s\n", topic);
+        return ESP_OK;
+    } else if (strcmp(argv[1], "show") == 0) {
+        char topic[128] = {0};
+        size_t topic_len = sizeof(topic);
+        esp_err_t ret = subscribe_nvs_get_topic(topic, &topic_len);
+        if (ret != ESP_OK) {
+            printf("No subscribe topic stored\n");
+            return ret;
+        }
+        printf("Stored subscribe topic: %s\n", topic);
+        return ESP_OK;
+    } else if (strcmp(argv[1], "clear") == 0) {
+        esp_err_t ret = subscribe_nvs_clear_topic();
+        if (ret != ESP_OK) {
+            printf("Failed to clear subscribe topic\n");
+            return ret;
+        }
+        printf("Subscribe topic cleared\n");
+        return ESP_OK;
+    } else {
+        printf("Unknown subscribe subcommand: %s\n", argv[1]);
+        printf("Usage:\n");
+        printf("  subscribe set <topic>  - Set MQTT subscribe topic\n");
+        printf("  subscribe show         - Show stored subscribe topic\n");
+        printf("  subscribe clear        - Clear stored subscribe topic\n");
         return ESP_ERR_INVALID_ARG;
     }
 }
@@ -468,11 +579,8 @@ static void mqtt5_event_handler(void *handler_args, esp_event_base_t base, int32
         msg_id = esp_mqtt_client_publish(client, "/topic/qos1", s_ip_addr, 0, 1, 1);
         ESP_LOGI(TAG, "sent publish successful, msg_id=%d", msg_id);
 
-        msg_id = esp_mqtt_client_subscribe(client, "/topic/qos0", 0);
-        ESP_LOGI(TAG, "sent subscribe successful, msg_id=%d", msg_id);
-
-        msg_id = esp_mqtt_client_subscribe(client, "/topic/qos1", 2);
-        ESP_LOGI(TAG, "sent subscribe successful, msg_id=%d", msg_id);
+        msg_id = esp_mqtt_client_subscribe(client, s_subscribe_topic, 0);
+        ESP_LOGI(TAG, "sent subscribe successful, msg_id=%d, topic=%s", msg_id, s_subscribe_topic);
         break;
     case MQTT_EVENT_DISCONNECTED:
         ESP_LOGI(TAG, "MQTT_EVENT_DISCONNECTED");
@@ -562,6 +670,17 @@ void app_main(void)
     }
     mqtt5_cfg.broker.address.uri = s_broker_url;
 
+    if (subscribe_nvs_has_topic()) {
+        char topic[128] = {0};
+        size_t topic_len = sizeof(topic);
+        if (subscribe_nvs_get_topic(topic, &topic_len) == ESP_OK) {
+            strncpy(s_subscribe_topic, topic, sizeof(s_subscribe_topic));
+            ESP_LOGI(TAG, "Loaded subscribe topic from NVS: %s", s_subscribe_topic);
+        }
+    } else {
+        ESP_LOGI(TAG, "No subscribe topic stored, using default: %s", s_subscribe_topic);
+    }
+
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     esp_err_t err = esp_wifi_init(&cfg);
     if (err != ESP_OK) {
@@ -632,6 +751,13 @@ void app_main(void)
         .func = &cmd_broker,
     };
     ESP_ERROR_CHECK(esp_console_cmd_register(&cmd_broker_reg));
+    esp_console_cmd_t cmd_subscribe_reg = {
+        .command = "subscribe",
+        .help = "Subscribe topic management: subscribe <set|show|clear> [args]",
+        .hint = "<set|show|clear>",
+        .func = &cmd_subscribe,
+    };
+    ESP_ERROR_CHECK(esp_console_cmd_register(&cmd_subscribe_reg));
     esp_console_cmd_t cmd_led0_reg = {
         .command = "led0",
         .help = "LED0 control: led0 <on|off|toggle>",
