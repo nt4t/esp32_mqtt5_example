@@ -22,8 +22,10 @@
 #include "sdkconfig.h"
 #include "app_console.h"
 
-static const char *TAG = "mqtt5_example";
 #define PROMPT_STR CONFIG_IDF_TARGET
+#define USE_PROPERTY_ARR_SIZE   sizeof(user_property_arr)/sizeof(esp_mqtt5_user_property_item_t)
+
+static const char *TAG = "mqtt5_example";
 
 char s_broker_url[128] = CONFIG_BROKER_URL;
 char s_subscribe_topic[128] = "/topic/qos0";
@@ -47,8 +49,6 @@ static esp_mqtt5_user_property_item_t user_property_arr[] = {
         {"u", "user"},
         {"p", "password"}
     };
-
-#define USE_PROPERTY_ARR_SIZE   sizeof(user_property_arr)/sizeof(esp_mqtt5_user_property_item_t)
 
 static esp_mqtt5_connection_property_config_t connect_property = {
     .session_expiry_interval = 0,
@@ -163,8 +163,10 @@ static void mqtt5_event_handler(void *handler_args, esp_event_base_t base, int32
     switch ((esp_mqtt_event_id_t)event_id) {
     case MQTT_EVENT_CONNECTED:
         ESP_LOGI(TAG, "MQTT_EVENT_CONNECTED");
-        msg_id = esp_mqtt_client_publish(client, "/topic/qos1", s_ip_addr, 0, 1, 1);
-        ESP_LOGI(TAG, "sent publish successful, msg_id=%d", msg_id);
+        char device_id[13] = {0};
+        mqtt5_get_device_unique_id(device_id, sizeof(device_id));
+        msg_id = esp_mqtt_client_publish(client, "/topic/qos1", device_id, 0, 1, 1);
+        ESP_LOGI(TAG, "sent publish device_id successful, msg_id=%d, device_id=%s", msg_id, device_id);
 
         msg_id = esp_mqtt_client_subscribe(client, s_subscribe_topic, 0);
         ESP_LOGI(TAG, "sent subscribe successful, msg_id=%d, topic=%s", msg_id, s_subscribe_topic);
@@ -245,10 +247,10 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
 
-    if (broker_nvs_has_url()) {
+    if (mqtt5_broker_nvs_has_url()) {
         char url[128] = {0};
         size_t url_len = sizeof(url);
-        if (broker_nvs_get_url(url, &url_len) == ESP_OK) {
+        if (mqtt5_broker_nvs_get_url(url, &url_len) == ESP_OK) {
             strncpy(s_broker_url, url, sizeof(s_broker_url));
             ESP_LOGI(TAG, "Loaded broker URL from NVS: %s", s_broker_url);
         }
@@ -257,10 +259,10 @@ void app_main(void)
     }
     mqtt5_cfg.broker.address.uri = s_broker_url;
 
-    if (subscribe_nvs_has_topic()) {
+    if (mqtt5_subscribe_nvs_has_topic()) {
         char topic[128] = {0};
         size_t topic_len = sizeof(topic);
-        if (subscribe_nvs_get_topic(topic, &topic_len) == ESP_OK) {
+        if (mqtt5_subscribe_nvs_get_topic(topic, &topic_len) == ESP_OK) {
             strncpy(s_subscribe_topic, topic, sizeof(s_subscribe_topic));
             ESP_LOGI(TAG, "Loaded subscribe topic from NVS: %s", s_subscribe_topic);
         }
@@ -285,11 +287,11 @@ void app_main(void)
     esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, wifi_event_handler, NULL);
     esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, wifi_event_handler, NULL);
 
-    if (wifi_nvs_has_credentials()) {
+    if (mqtt5_wifi_nvs_has_credentials()) {
         char ssid[33] = {0};
         uint8_t password[64] = {0};
         size_t password_len = 0;
-        if (wifi_nvs_get_credentials(ssid, password, &password_len) == ESP_OK) {
+        if (mqtt5_wifi_nvs_get_credentials(ssid, password, &password_len) == ESP_OK) {
             wifi_config_t wifi_cfg = {
                 .sta = {
                     .ssid = {0},

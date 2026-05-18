@@ -30,7 +30,7 @@ static nvs_handle_t s_wifi_nvs_handle;
 static nvs_handle_t s_broker_nvs_handle;
 static nvs_handle_t s_subscribe_nvs_handle;
 
-esp_err_t wifi_nvs_init(void)
+esp_err_t mqtt5_wifi_nvs_init(void)
 {
     esp_err_t ret = nvs_open(NVS_WIFI_NAMESPACE, NVS_READWRITE, &s_wifi_nvs_handle);
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -42,9 +42,9 @@ esp_err_t wifi_nvs_init(void)
     return ret;
 }
 
-esp_err_t wifi_nvs_save_credentials(const char *ssid, const char *password)
+esp_err_t mqtt5_wifi_nvs_save_credentials(const char *ssid, const char *password)
 {
-    esp_err_t ret = wifi_nvs_init();
+    esp_err_t ret = mqtt5_wifi_nvs_init();
     if (ret != ESP_OK) {
         return ret;
     }
@@ -58,9 +58,9 @@ esp_err_t wifi_nvs_save_credentials(const char *ssid, const char *password)
     return nvs_commit(s_wifi_nvs_handle);
 }
 
-esp_err_t wifi_nvs_get_credentials(char *ssid, uint8_t *password, size_t *password_len)
+esp_err_t mqtt5_wifi_nvs_get_credentials(char *ssid, uint8_t *password, size_t *password_len)
 {
-    esp_err_t ret = wifi_nvs_init();
+    esp_err_t ret = mqtt5_wifi_nvs_init();
     if (ret != ESP_OK) {
         return ret;
     }
@@ -82,9 +82,9 @@ esp_err_t wifi_nvs_get_credentials(char *ssid, uint8_t *password, size_t *passwo
     return ret;
 }
 
-esp_err_t wifi_nvs_clear_credentials(void)
+esp_err_t mqtt5_wifi_nvs_clear_credentials(void)
 {
-    esp_err_t ret = wifi_nvs_init();
+    esp_err_t ret = mqtt5_wifi_nvs_init();
     if (ret != ESP_OK) {
         return ret;
     }
@@ -93,9 +93,9 @@ esp_err_t wifi_nvs_clear_credentials(void)
     return nvs_commit(s_wifi_nvs_handle);
 }
 
-esp_err_t wifi_nvs_has_credentials(void)
+esp_err_t mqtt5_wifi_nvs_has_credentials(void)
 {
-    esp_err_t ret = wifi_nvs_init();
+    esp_err_t ret = mqtt5_wifi_nvs_init();
     if (ret != ESP_OK) {
         return false;
     }
@@ -103,7 +103,7 @@ esp_err_t wifi_nvs_has_credentials(void)
     return nvs_find_key(s_wifi_nvs_handle, NVS_WIFI_KEY_SSID, &type) == ESP_OK;
 }
 
-esp_err_t broker_nvs_init(void)
+esp_err_t mqtt5_broker_nvs_init(void)
 {
     esp_err_t ret = nvs_open(NVS_BROKER_NAMESPACE, NVS_READWRITE, &s_broker_nvs_handle);
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -115,9 +115,9 @@ esp_err_t broker_nvs_init(void)
     return ret;
 }
 
-esp_err_t broker_nvs_save_url(const char *url)
+esp_err_t mqtt5_broker_nvs_save_url(const char *url)
 {
-    esp_err_t ret = broker_nvs_init();
+    esp_err_t ret = mqtt5_broker_nvs_init();
     if (ret != ESP_OK) {
         return ret;
     }
@@ -128,9 +128,9 @@ esp_err_t broker_nvs_save_url(const char *url)
     return nvs_commit(s_broker_nvs_handle);
 }
 
-esp_err_t broker_nvs_get_url(char *url, size_t *url_len)
+esp_err_t mqtt5_broker_nvs_get_url(char *url, size_t *url_len)
 {
-    esp_err_t ret = broker_nvs_init();
+    esp_err_t ret = mqtt5_broker_nvs_init();
     if (ret != ESP_OK) {
         return ret;
     }
@@ -138,9 +138,9 @@ esp_err_t broker_nvs_get_url(char *url, size_t *url_len)
     return ret;
 }
 
-esp_err_t broker_nvs_clear_url(void)
+esp_err_t mqtt5_broker_nvs_clear_url(void)
 {
-    esp_err_t ret = broker_nvs_init();
+    esp_err_t ret = mqtt5_broker_nvs_init();
     if (ret != ESP_OK) {
         return ret;
     }
@@ -148,9 +148,9 @@ esp_err_t broker_nvs_clear_url(void)
     return nvs_commit(s_broker_nvs_handle);
 }
 
-esp_err_t broker_nvs_has_url(void)
+esp_err_t mqtt5_broker_nvs_has_url(void)
 {
-    esp_err_t ret = broker_nvs_init();
+    esp_err_t ret = mqtt5_broker_nvs_init();
     if (ret != ESP_OK) {
         return false;
     }
@@ -158,7 +158,7 @@ esp_err_t broker_nvs_has_url(void)
     return nvs_find_key(s_broker_nvs_handle, NVS_BROKER_KEY_URL, &type) == ESP_OK;
 }
 
-esp_err_t subscribe_nvs_init(void)
+esp_err_t mqtt5_subscribe_nvs_init(void)
 {
     esp_err_t ret = nvs_open(NVS_SUBSCRIBE_NAMESPACE, NVS_READWRITE, &s_subscribe_nvs_handle);
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -170,9 +170,9 @@ esp_err_t subscribe_nvs_init(void)
     return ret;
 }
 
-esp_err_t subscribe_nvs_save_topic(const char *topic)
+esp_err_t mqtt5_subscribe_nvs_save_topic(const char *topic)
 {
-    esp_err_t ret = subscribe_nvs_init();
+    esp_err_t ret = mqtt5_subscribe_nvs_init();
     if (ret != ESP_OK) {
         return ret;
     }
@@ -183,9 +183,9 @@ esp_err_t subscribe_nvs_save_topic(const char *topic)
     return nvs_commit(s_subscribe_nvs_handle);
 }
 
-esp_err_t subscribe_nvs_get_topic(char *topic, size_t *topic_len)
+esp_err_t mqtt5_subscribe_nvs_get_topic(char *topic, size_t *topic_len)
 {
-    esp_err_t ret = subscribe_nvs_init();
+    esp_err_t ret = mqtt5_subscribe_nvs_init();
     if (ret != ESP_OK) {
         return ret;
     }
@@ -193,9 +193,9 @@ esp_err_t subscribe_nvs_get_topic(char *topic, size_t *topic_len)
     return ret;
 }
 
-esp_err_t subscribe_nvs_clear_topic(void)
+esp_err_t mqtt5_subscribe_nvs_clear_topic(void)
 {
-    esp_err_t ret = subscribe_nvs_init();
+    esp_err_t ret = mqtt5_subscribe_nvs_init();
     if (ret != ESP_OK) {
         return ret;
     }
@@ -203,14 +203,30 @@ esp_err_t subscribe_nvs_clear_topic(void)
     return nvs_commit(s_subscribe_nvs_handle);
 }
 
-esp_err_t subscribe_nvs_has_topic(void)
+esp_err_t mqtt5_subscribe_nvs_has_topic(void)
 {
-    esp_err_t ret = subscribe_nvs_init();
+    esp_err_t ret = mqtt5_subscribe_nvs_init();
     if (ret != ESP_OK) {
         return false;
     }
     nvs_type_t type;
     return nvs_find_key(s_subscribe_nvs_handle, NVS_SUBSCRIBE_KEY_TOPIC, &type) == ESP_OK;
+}
+
+esp_err_t mqtt5_get_device_unique_id(char *unique_id, size_t unique_id_len)
+{
+    if (!unique_id || unique_id_len == 0) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    uint8_t mac[6];
+    esp_err_t ret = esp_wifi_get_mac(WIFI_MODE_STA, mac);
+    if (ret != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to read MAC address");
+        return ret;
+    }
+    snprintf(unique_id, unique_id_len, "%02x%02x%02x%02x%02x%02x",
+             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    return ESP_OK;
 }
 
 int cmd_led0(int argc, char **argv)
@@ -281,7 +297,7 @@ int cmd_broker(int argc, char **argv)
             return ESP_ERR_INVALID_ARG;
         }
         const char *url = argv[2];
-        esp_err_t ret = broker_nvs_save_url(url);
+        esp_err_t ret = mqtt5_broker_nvs_save_url(url);
         if (ret != ESP_OK) {
             printf("Failed to save broker URL\n");
             return ret;
@@ -292,7 +308,7 @@ int cmd_broker(int argc, char **argv)
     } else if (strcmp(argv[1], "show") == 0) {
         char url[128] = {0};
         size_t url_len = sizeof(url);
-        esp_err_t ret = broker_nvs_get_url(url, &url_len);
+        esp_err_t ret = mqtt5_broker_nvs_get_url(url, &url_len);
         if (ret != ESP_OK) {
             printf("No broker URL stored\n");
             return ret;
@@ -300,7 +316,7 @@ int cmd_broker(int argc, char **argv)
         printf("Stored broker URL: %s\n", url);
         return ESP_OK;
     } else if (strcmp(argv[1], "clear") == 0) {
-        esp_err_t ret = broker_nvs_clear_url();
+        esp_err_t ret = mqtt5_broker_nvs_clear_url();
         if (ret != ESP_OK) {
             printf("Failed to clear broker URL\n");
             return ret;
@@ -334,7 +350,7 @@ int cmd_wifi(int argc, char **argv)
         }
         const char *ssid = argv[2];
         const char *password = (argc > 3) ? argv[3] : "";
-        esp_err_t ret = wifi_nvs_save_credentials(ssid, password);
+        esp_err_t ret = mqtt5_wifi_nvs_save_credentials(ssid, password);
         if (ret != ESP_OK) {
             printf("Failed to save credentials\n");
             return ret;
@@ -345,7 +361,7 @@ int cmd_wifi(int argc, char **argv)
         char ssid[33] = {0};
         uint8_t password[64] = {0};
         size_t password_len = 0;
-        esp_err_t ret = wifi_nvs_get_credentials(ssid, password, &password_len);
+        esp_err_t ret = mqtt5_wifi_nvs_get_credentials(ssid, password, &password_len);
         if (ret != ESP_OK) {
             printf("No WiFi credentials stored\n");
             return ret;
@@ -359,7 +375,7 @@ int cmd_wifi(int argc, char **argv)
         }
         return ESP_OK;
     } else if (strcmp(argv[1], "clear") == 0) {
-        esp_err_t ret = wifi_nvs_clear_credentials();
+        esp_err_t ret = mqtt5_wifi_nvs_clear_credentials();
         if (ret != ESP_OK) {
             printf("Failed to clear credentials\n");
             return ret;
@@ -392,7 +408,7 @@ int cmd_subscribe(int argc, char **argv)
             return ESP_ERR_INVALID_ARG;
         }
         const char *topic = argv[2];
-        esp_err_t ret = subscribe_nvs_save_topic(topic);
+        esp_err_t ret = mqtt5_subscribe_nvs_save_topic(topic);
         if (ret != ESP_OK) {
             printf("Failed to save subscribe topic\n");
             return ret;
@@ -403,7 +419,7 @@ int cmd_subscribe(int argc, char **argv)
     } else if (strcmp(argv[1], "show") == 0) {
         char topic[128] = {0};
         size_t topic_len = sizeof(topic);
-        esp_err_t ret = subscribe_nvs_get_topic(topic, &topic_len);
+        esp_err_t ret = mqtt5_subscribe_nvs_get_topic(topic, &topic_len);
         if (ret != ESP_OK) {
             printf("No subscribe topic stored\n");
             return ret;
@@ -411,7 +427,7 @@ int cmd_subscribe(int argc, char **argv)
         printf("Stored subscribe topic: %s\n", topic);
         return ESP_OK;
     } else if (strcmp(argv[1], "clear") == 0) {
-        esp_err_t ret = subscribe_nvs_clear_topic();
+        esp_err_t ret = mqtt5_subscribe_nvs_clear_topic();
         if (ret != ESP_OK) {
             printf("Failed to clear subscribe topic\n");
             return ret;

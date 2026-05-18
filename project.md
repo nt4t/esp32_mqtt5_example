@@ -47,7 +47,7 @@ mqtt5/
 ## Configuration
 - **Broker URL:** `mqtt://192.168.15.1` (default: `mqtt://mqtt.eclipseprojects.io`)
 - **WiFi SSID:** `..`
-- **WiFi Password:** `Fighter256256`
+- **WiFi Password:** ``
 - **MQTT Credentials:** username `123`, password `456`
 - **Subscribe Topic:** configurable via console (`subscribe set <topic>`)
 - **Protocol:** MQTT v5
