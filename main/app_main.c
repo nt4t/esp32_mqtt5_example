@@ -165,8 +165,15 @@ static void mqtt5_event_handler(void *handler_args, esp_event_base_t base, int32
         ESP_LOGI(TAG, "MQTT_EVENT_CONNECTED");
         char device_id[13] = {0};
         mqtt5_get_device_unique_id(device_id, sizeof(device_id));
-        msg_id = esp_mqtt_client_publish(client, "/topic/qos1", device_id, 0, 1, 1);
-        ESP_LOGI(TAG, "sent publish device_id successful, msg_id=%d, device_id=%s", msg_id, device_id);
+        char payload[128] = {0};
+        snprintf(payload, sizeof(payload) - 1, "{\"device_id\":\"%s\",\"ip\":\"%s\"}", device_id, s_ip_addr);
+        msg_id = esp_mqtt_client_publish(client, "home/devices", payload, strlen(payload), 1, 1);
+        ESP_LOGI(TAG, "sent publish device_info successful, msg_id=%d, payload=%s", msg_id, payload);
+
+        char config_topic[64] = {0};
+        snprintf(config_topic, sizeof(config_topic), "home/sensor/%s/config", device_id);
+        msg_id = esp_mqtt_client_subscribe(client, config_topic, 1);
+        ESP_LOGI(TAG, "sent subscribe config_topic successful, msg_id=%d, topic=%s", msg_id, config_topic);
 
         msg_id = esp_mqtt_client_subscribe(client, s_subscribe_topic, 0);
         ESP_LOGI(TAG, "sent subscribe successful, msg_id=%d, topic=%s", msg_id, s_subscribe_topic);
@@ -191,6 +198,14 @@ static void mqtt5_event_handler(void *handler_args, esp_event_base_t base, int32
         ESP_LOGI(TAG, "MQTT_EVENT_DATA");
         ESP_LOGI(TAG, "TOPIC=%.*s", event->topic_len, event->topic);
         ESP_LOGI(TAG, "DATA=%.*s", event->data_len, event->data);
+        if (strstr(event->topic, "home/sensor/") && strstr(event->topic, "/config") && strstr(event->data, "show")) {
+            char device_id[13] = {0};
+            mqtt5_get_device_unique_id(device_id, sizeof(device_id));
+            char response[128] = {0};
+            snprintf(response, sizeof(response) - 1, "{\"device_id\":\"%s\",\"ip\":\"%s\",\"led0\":%s,\"led1\":%s}", device_id, s_ip_addr, led0_state ? "true" : "false", led1_state ? "true" : "false");
+            msg_id = esp_mqtt_client_publish(client, event->topic, response, strlen(response), 1, 0);
+            ESP_LOGI(TAG, "sent config response successful, msg_id=%d, response=%s", msg_id, response);
+        }
         if (strstr(event->data, "led0_toggle")) {
             printf("LED_0=%.*s\r\n", event->data_len, event->data);
             led0_state = !led0_state;
