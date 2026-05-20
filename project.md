@@ -34,7 +34,10 @@ mqtt5/
 - Full event loop: CONNECT, ERROR, SUBSCRIBED, UNSUBSCRIBED, PUBLISHED, DATA, DISCONNECTED
 - Auto-reconnect every 60s on transport error
 - IP address retrieval via DHCP event
-- Publishes device IP address on MQTT connect
+- Device unique ID generation (rctdev prefix + MAC suffix)
+- Publishes device info (device_id, ip) to `home/devices` on MQTT connect
+- Subscribes to `home/sensor/[device_id]/config` for remote configuration
+- Responds to `show` command on config topic with device info and LED status
 - Console commands: `wifi`, `broker`, `subscribe`, `led0`, `led1`
 - NVS storage for WiFi credentials, broker URL, and subscribe topic
 
@@ -43,6 +46,12 @@ mqtt5/
 - `espressif/ethernet_init` (1.2.0)
 - `protocol_examples_common` (WiFi/Ethernet setup)
 - IDF v6.0.1
+
+## MQTT Topics
+- **Publish:** `home/devices` - Device info JSON on connect (`{"device_id":"rctdev75a50d","ip":"192.168.13.11"}`)
+- **Subscribe:** `home/sensor/[device_id]/config` - Remote config requests
+- **Response:** Publishes to request topic on `show` command (`{"device_id":"rctdev75a50d","ip":"192.168.13.11","led0":false,"led1":true}`)
+- **Subscribe:** Configurable via console (`subscribe set <topic>`)
 
 ## Configuration
 - **Broker URL:** `mqtt://192.168.15.1` (default: `mqtt://mqtt.eclipseprojects.io`)

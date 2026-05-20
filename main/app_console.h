@@ -17,6 +17,7 @@ extern char s_subscribe_topic[128];
 
 esp_err_t mqtt5_wifi_nvs_init(void);
 esp_err_t mqtt5_wifi_nvs_save_credentials(const char *ssid, const char *password);
+esp_err_t mqtt5_wifi_nvs_save_password(const char *password);
 esp_err_t mqtt5_wifi_nvs_get_credentials(char *ssid, uint8_t *password, size_t *password_len);
 esp_err_t mqtt5_wifi_nvs_clear_credentials(void);
 esp_err_t mqtt5_wifi_nvs_has_credentials(void);

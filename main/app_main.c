@@ -194,11 +194,11 @@ static void mqtt5_event_handler(void *handler_args, esp_event_base_t base, int32
     case MQTT_EVENT_PUBLISHED:
         ESP_LOGI(TAG, "MQTT_EVENT_PUBLISHED, msg_id=%d", event->msg_id);
         break;
-    case MQTT_EVENT_DATA:
+   case MQTT_EVENT_DATA:
         ESP_LOGI(TAG, "MQTT_EVENT_DATA");
         ESP_LOGI(TAG, "TOPIC=%.*s", event->topic_len, event->topic);
         ESP_LOGI(TAG, "DATA=%.*s", event->data_len, event->data);
-        if (strstr(event->topic, "home/sensor/") && strstr(event->topic, "/config") && strstr(event->data, "show")) {
+        if (event->data_len > 0 && event->data != NULL && strstr(event->topic, "home/sensor/") && strstr(event->topic, "/config") && strstr(event->data, "show")) {
             char device_id[13] = {0};
             mqtt5_get_device_unique_id(device_id, sizeof(device_id));
             char response[128] = {0};
@@ -206,12 +206,12 @@ static void mqtt5_event_handler(void *handler_args, esp_event_base_t base, int32
             msg_id = esp_mqtt_client_publish(client, event->topic, response, strlen(response), 1, 0);
             ESP_LOGI(TAG, "sent config response successful, msg_id=%d, response=%s", msg_id, response);
         }
-        if (strstr(event->data, "led0_toggle")) {
+        if (event->data_len > 0 && event->data != NULL && strstr(event->data, "led0_toggle")) {
             printf("LED_0=%.*s\r\n", event->data_len, event->data);
             led0_state = !led0_state;
             gpio_set_level(LED_PIN0, led0_state);
         }
-        if (strstr(event->data, "led1_toggle")) {
+        if (event->data_len > 0 && event->data != NULL && strstr(event->data, "led1_toggle")) {
             printf("LED_1=%.*s\r\n", event->data_len, event->data);
             led1_state = !led1_state;
             gpio_set_level(LED_PIN1, led1_state);
@@ -265,9 +265,11 @@ void app_main(void)
     if (mqtt5_broker_nvs_has_url()) {
         char url[128] = {0};
         size_t url_len = sizeof(url);
-        if (mqtt5_broker_nvs_get_url(url, &url_len) == ESP_OK) {
+        if (mqtt5_broker_nvs_get_url(url, &url_len) == ESP_OK && strlen(url) > 0) {
             strncpy(s_broker_url, url, sizeof(s_broker_url));
             ESP_LOGI(TAG, "Loaded broker URL from NVS: %s", s_broker_url);
+        } else {
+            ESP_LOGI(TAG, "Empty broker URL in NVS, using default: %s", s_broker_url);
         }
     } else {
         ESP_LOGI(TAG, "No broker URL stored, using default: %s", s_broker_url);

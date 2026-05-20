@@ -82,6 +82,18 @@ esp_err_t mqtt5_wifi_nvs_get_credentials(char *ssid, uint8_t *password, size_t *
     return ret;
 }
 
+esp_err_t mqtt5_wifi_nvs_save_password(const char *password)
+{
+    esp_err_t ret = mqtt5_wifi_nvs_init();
+    if (ret != ESP_OK) {
+        return ret;
+    }
+    if (password && strlen(password) > 0) {
+        ret = nvs_set_str(s_wifi_nvs_handle, NVS_WIFI_KEY_PASSWORD, password);
+    }
+    return nvs_commit(s_wifi_nvs_handle);
+}
+
 esp_err_t mqtt5_wifi_nvs_clear_credentials(void)
 {
     esp_err_t ret = mqtt5_wifi_nvs_init();
@@ -357,6 +369,19 @@ int cmd_wifi(int argc, char **argv)
         }
         printf("WiFi credentials saved (ssid: %s)\n", ssid);
         return ESP_OK;
+    } else if (strcmp(argv[1], "password") == 0) {
+        if (argc < 3) {
+            printf("Usage: wifi password <password>\n");
+            return ESP_ERR_INVALID_ARG;
+        }
+        const char *password = argv[2];
+        esp_err_t ret = mqtt5_wifi_nvs_save_password(password);
+        if (ret != ESP_OK) {
+            printf("Failed to save password\n");
+            return ret;
+        }
+        printf("WiFi password saved\n");
+        return ESP_OK;
     } else if (strcmp(argv[1], "show") == 0) {
         char ssid[33] = {0};
         uint8_t password[64] = {0};
@@ -386,6 +411,7 @@ int cmd_wifi(int argc, char **argv)
         printf("Unknown wifi subcommand: %s\n", argv[1]);
         printf("Usage:\n");
         printf("  wifi set <ssid> [password]  - Set WiFi credentials\n");
+        printf("  wifi password <password>    - Set WiFi password only\n");
         printf("  wifi show                   - Show stored WiFi credentials\n");
         printf("  wifi clear                  - Clear stored WiFi credentials\n");
         return ESP_ERR_INVALID_ARG;
